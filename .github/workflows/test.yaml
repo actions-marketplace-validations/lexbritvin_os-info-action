@@ -1,0 +1,27 @@
+name: Test
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  system-info:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-13
+          - macos-latest
+          - windows-latest
+          - windows-11-arm
+
+    steps:
+      - name: 🖥️ Collect System Information
+        uses: lexbritvin/os-info-action@main
+        id: sys-info
+
+      - name: Use System Info
+        run: |
+          echo "Running on: ${{ steps.sys-info.outputs.os-name }}"
+          echo "Architecture: ${{ steps.sys-info.outputs.architecture }}"

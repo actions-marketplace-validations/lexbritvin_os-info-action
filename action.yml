@@ -1,0 +1,123 @@
+name: 'OS Information'
+description: 'Comprehensive system information collector for CI/CD pipelines - displays OS, architecture, and environment details'
+
+branding:
+  icon: 'info'
+  color: 'blue'
+
+outputs:
+  os-name:
+    description: 'Operating system name'
+    value: ${{ steps.collect-info.outputs.os-name }}
+  architecture:
+    description: 'System architecture'
+    value: ${{ steps.collect-info.outputs.architecture }}
+  os-version:
+    description: 'Operating system version'
+    value: ${{ steps.collect-info.outputs.os-version }}
+  system-info:
+    description: 'Complete system information as JSON'
+    value: ${{ steps.collect-info.outputs.system-info }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: 🔍 Collect System Information
+      id: collect-info
+      shell: bash
+      run: |
+        echo "::group::🖥️  System Information Collection"
+        
+        # Initialize variables
+        OS_NAME=""
+        ARCHITECTURE=""
+        OS_VERSION=""
+        KERNEL_VERSION=""
+        
+        # Detect OS and collect information
+        if [[ "${{ runner.os }}" == "Linux" ]]; then
+          OS_NAME="Linux"
+          RAW_ARCH=$(uname -m)
+          KERNEL_VERSION=$(uname -r)
+        
+          if [[ -f /etc/os-release ]]; then
+            source /etc/os-release
+            OS_VERSION="$NAME $VERSION_ID"
+          else
+            OS_VERSION="Unknown Linux Distribution"
+          fi
+        
+        elif [[ "${{ runner.os }}" == "macOS" ]]; then
+          OS_NAME="macOS"
+          RAW_ARCH=$(uname -m)
+          KERNEL_VERSION=$(uname -r)
+          OS_VERSION="$(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+        
+        elif [[ "${{ runner.os }}" == "Windows" ]]; then
+          OS_NAME="Windows"
+          if command -v systeminfo &> /dev/null; then
+            RAW_ARCH=$(systeminfo | grep "System Type" | cut -d: -f2 | xargs)
+            OS_VERSION=$(systeminfo | grep "OS Name" | cut -d: -f2 | xargs)
+          else
+            RAW_ARCH="x64-based PC"  # Default assumption
+            OS_VERSION="Windows (version details unavailable)"
+          fi
+        fi
+        
+        # Normalize architecture across platforms
+        case "$RAW_ARCH" in
+          "x86_64"|"amd64"|"x64-based PC"|"AMD64")
+            ARCHITECTURE="x86_64"
+            ;;
+          "aarch64"|"arm64"|"ARM64-based PC")
+            ARCHITECTURE="arm64"
+            ;;
+          "i386"|"i686"|"x86-based PC"|"X86")
+            ARCHITECTURE="x86"
+            ;;
+          "armv7l"|"armv6l")
+            ARCHITECTURE="arm"
+            ;;
+          *)
+            ARCHITECTURE="$RAW_ARCH"  # Keep original if unknown
+            ;;
+        esac
+        
+        # Set individual outputs
+        echo "os-name=$OS_NAME" >> $GITHUB_OUTPUT
+        echo "architecture=$ARCHITECTURE" >> $GITHUB_OUTPUT
+        echo "os-version=$OS_VERSION" >> $GITHUB_OUTPUT
+        
+        # Create JSON output
+        JSON_OUTPUT=$(cat << EOF
+        {
+          "os": "$OS_NAME",
+          "architecture": "$ARCHITECTURE",
+          "version": "$OS_VERSION",
+          "kernel": "$KERNEL_VERSION",
+          "runner": "${{ runner.os }}",
+        }
+        EOF
+        )
+        
+        echo "system-info<<EOF" >> $GITHUB_OUTPUT
+        echo "$JSON_OUTPUT" >> $GITHUB_OUTPUT
+        echo "EOF" >> $GITHUB_OUTPUT
+        
+        echo "::endgroup::"
+
+    - name: 📊 Display System Information
+      shell: bash
+      run: |
+        echo "::group::📋 System Information"
+        
+        echo "┌─────────────────────────────────────────────────────────────┐"
+        echo "│                    🖥️  SYSTEM INFORMATION                   │"
+        echo "├─────────────────────────────────────────────────────────────┤"
+        printf "│ %-15s │ %-41s │\n" "OS Name" "${{ steps.collect-info.outputs.os-name }}"
+        printf "│ %-15s │ %-41s │\n" "Architecture" "${{ steps.collect-info.outputs.architecture }}"
+        printf "│ %-15s │ %-41s │\n" "OS Version" "${{ steps.collect-info.outputs.os-version }}"
+        printf "│ %-15s │ %-41s │\n" "Runner OS" "${{ runner.os }}"
+        echo "└─────────────────────────────────────────────────────────────┘"
+        
+        echo "::endgroup::"
